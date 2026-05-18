@@ -1,0 +1,29 @@
+# Core
+opencv-python-headless==4.10.0.84
+numpy==2.4.4
+pandas==3.0.3
+Pillow==12.2.0
+
+# Detection & Tracking
+ultralytics==8.4.49
+
+# OCR
+easyocr==1.7.2
+# pytesseract>=0.3.13
+
+# QR / Barcode
+pyzbar==0.1.9
+# Ubuntu/Debian: sudo apt install libzbar0
+# Windows: скачать zbar DLL и положить в PATH
+
+# Perceptual hash (для re-id в трекере)
+ImageHash==4.3.1
+
+# UI
+streamlit==1.57.0
+streamlit-extras==0.4.7
+
+# Utils
+python-dotenv==1.0.1
+tqdm==4.66.5
+loguru==0.7.2

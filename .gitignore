@@ -1,0 +1,12 @@
+venv
+train*
+data*
+frames*
+labels*
+output*
+notebooks
+reports
+*.zip
+./*.pt
+*.csv
+**/__pycache__

@@ -1,0 +1,19 @@
+version: "3.9"
+
+services:
+  app:
+    platform: linux/amd64 # specified for Apple Silicon since EasyOCR fails on arm64
+    build: .
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./models:/app/models      # кеш весов
+      - ./data:/app/data          # входные видео
+      - ./output:/app/output      # результаты CSV
+      - ./src:/app/src
+      - ./scripts:/app/scripts
+    environment:
+      # - DEVICE=cpu
+      - MODELS_DIR=/app/models
+      - TORCH_CPP_LOG_LEVEL=ERROR
+    restart: unless-stopped

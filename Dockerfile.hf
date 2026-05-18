@@ -1,0 +1,40 @@
+# Dockerfile для Hugging Face Spaces (Docker SDK)
+# Отличия от обычного Dockerfile:
+#   - Порт 7860 (требование HF Spaces)
+#   - Пользователь user (требование HF Spaces)
+#   - HOME=/home/user для кешей моделей
+
+FROM python:3.11-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libzbar0 \
+    libgl1-mesa-glx \
+    libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+# HF Spaces требует запуск от непривилегированного пользователя
+RUN useradd -m -u 1000 user
+USER user
+ENV HOME=/home/user \
+    PATH=/home/user/.local/bin:$PATH
+
+WORKDIR $HOME/app
+
+COPY --chown=user requirements.txt .
+RUN pip install --no-cache-dir --user -r requirements.txt
+
+COPY --chown=user src/ ./src/
+COPY --chown=user scripts/ ./scripts/
+COPY --chown=user models/ ./models/
+COPY --chown=user .env.example .env
+
+# # Предзагрузка моделей в кеш пользователя
+# RUN python -c "from ultralytics import YOLO; YOLO('yolo11n.pt')" 2>&1 | tail -1
+# RUN python -c "import easyocr; easyocr.Reader(['ru', 'en'], gpu=False, verbose=False)" 2>&1 | tail -1
+
+EXPOSE 7860
+
+CMD ["streamlit", "run", "src/ui/app.py", \
+     "--server.port=7860", \
+     "--server.address=0.0.0.0", \
+     "--server.headless=true"]
