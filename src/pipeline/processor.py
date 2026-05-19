@@ -35,6 +35,7 @@ class PriceTagPipeline:
     def __init__(
         self,
         yolo_model: str = "models/lenta_yolo.pt",
+        wechat_model_dir: str = "models/WeChatQRCode/",
         device: str = "cpu",
         stride_ms: int = 100,
         detector_conf: float = 0.35,
@@ -101,16 +102,15 @@ class PriceTagPipeline:
                 if det.crop is not None and det.crop.size > 0:
                     try:
                         new_crop = self.aligner.align_by_price_tag_contour(det.crop)
-                        new_crop, new_pts = self.aligner.align_image_by_qr(new_crop)
+                        # new_crop, new_pts = self.aligner.align_image_by_qr(det.crop)
                         if new_crop is None:
                             logger.info("Failed to align image, skipping")
                             continue
-                        if aligned_pts is None:
-                            aligned_pts = new_pts
-                        tag.processed_crops.append(new_crop)
-                        
-                    except Exception:
-                        pass  # В случае ошибки выравнивания оставляем исходный кроп
+                        # if aligned_pts is None:
+                        #     aligned_pts = new_pts
+                        det.crop = new_crop
+                    except Exception as error:
+                        logger.error("Error when aligning crop: %s", error)
 
             processed_tags.append(tag)
             
@@ -128,7 +128,7 @@ class PriceTagPipeline:
                 logger.warning("Ошибка при обработке трека %d, пропускаю", tag.track_id, exc_info=True)
 
         df = pd.DataFrame(rows, columns=_CSV_COLUMNS)
-        processed_tags = {tag.track_id: tag.processed_crops for tag in unique_tags}
+        processed_tags = {tag.track_id: tag.all_crops for tag in unique_tags}
         logger.info("processed_tags = %s", processed_tags)
         return df, processed_tags
 
@@ -151,7 +151,6 @@ class PriceTagPipeline:
             self._dump_debug(tag, det.crop, crop_prepared, ocr_blocks)
 
         qr_data = self.qr.decode(det.crop)
-        logger.info("after ocr, qr_data = %s", qr_data)
         fields = self.parser.parse(ocr_blocks, crop_bgr=det.crop)
 
         return {

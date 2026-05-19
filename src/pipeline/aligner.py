@@ -7,9 +7,10 @@ import logging
 logger = logging.getLogger(__name__)
 
 class ImageAligner:
-    def __init__(self):
+    def __init__(self, model_dir="models/WeChatQrCode/"):
         try: 
-            self.detector = cv2.wechat_qrcode_WeChatQRCode("detect.prototxt", "detect.caffemodel", "sr.prototxt", "sr.caffemodel")
+            self.detector = cv2.wechat_qrcode_WeChatQRCode(model_dir + "detect.prototxt", model_dir + "detect.caffemodel", model_dir + "sr.prototxt", model_dir + "sr.caffemodel")
+            logger.info("WeChatQRCode loaded successfully")
         except Exception as e:
             logger.warning("Failed to initialize WeChatQRCode, falling back to standard OpenCV, error: %s", e)
             self.detector = cv2.QRCodeDetector()
@@ -67,25 +68,74 @@ class ImageAligner:
         return transformed_img
 
     def get_qr_points(self, img_array: np.ndarray):
-        # 1. Handle color channels safely
-        if len(img_array.shape) == 3:
-            gray = cv2.cvtColor(img_array, cv2.COLOR_BGR2GRAY)
-        else:
-            gray = img_array  # Already grayscale
+        if img_array is None or img_array.size == 0:
+            return None
 
-        # And sharpen
-        thresh_qr = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)[1]
-
-        # 2. Detect QR Code
-        retval, points, _ = self.detector.detectAndDecode(gray)
-
-        if retval and points is not None:
-            # points shape is (1, 4, 2) -> reshape to (4, 2)
-            pts = points[0]
-
-            return pts
+        # 1. Задаем коэффициент апскейла (увеличиваем картинку в 3 раза)
+        scale_factor = 3.0
+        h_orig, w_orig = img_array.shape[:2]
         
+        # Масштабируем с интерполяцией CUBIC для сохранения гладкости граней модулей QR
+        img_scaled = cv2.resize(
+            img_array, 
+            (int(w_orig * scale_factor), int(h_orig * scale_factor)), 
+            interpolation=cv2.INTER_CUBIC
+        )
+        blurred = cv2.GaussianBlur(img_scaled, (0, 0), 3)
+        img_scaled = cv2.addWeighted(img_scaled, 1.5, blurred, -0.5, 0)
+
+        # 2. Подготовка серого изображения
+        if len(img_scaled.shape) == 3:
+            gray = cv2.cvtColor(img_scaled, cv2.COLOR_BGR2GRAY)
+        else:
+            gray = img_scaled.copy()
+
+        h_rot, w_rot = gray.shape[:2]
+        
+        # Конфигурация поворотов (работаем на апскейленной картинке)
+        rotations = [
+            (None, None),  # 0 градусов
+            (cv2.ROTATE_90_CLOCKWISE, lambda x, y: (y, h_rot - 1 - x)),
+            (cv2.ROTATE_180, lambda x, y: (w_rot - 1 - x, h_rot - 1 - y)),
+            (cv2.ROTATE_90_COUNTERCLOCKWISE, lambda x, y: (w_rot - 1 - y, x))
+        ]
+
+        logger.info("gray.shape %s", gray.shape)
+        for rot_code, counter_rotate_fn in rotations:
+            img_to_check = cv2.rotate(gray, rot_code) if rot_code is not None else gray
+
+            # Безопасный перехват вывода детектора (избегаем unpack error)
+            detector_output = self.detector.detectAndDecode(img_to_check)
+            
+            retval, points = None, None
+            if isinstance(detector_output, tuple):
+                if len(detector_output) >= 2:
+                    retval = detector_output[0]
+                    points = detector_output[1]
+
+            if retval and points is not None and points.size >= 8:
+                pts = points.reshape(4, 2)
+                
+                orig_pts = []
+                for i in range(4):
+                    rot_x = float(pts[i, 0])
+                    rot_y = float(pts[i, 1])
+                    
+                    # Если был поворот — возвращаем в систему координат апскейленного изображения
+                    if counter_rotate_fn is not None:
+                        scaled_x, scaled_y = counter_rotate_fn(rot_x, rot_y)
+                    else:
+                        scaled_x, scaled_y = rot_x, rot_y
+                        
+                    # ВАЖНО: делим на scale_factor, чтобы вернуть координаты к размеру оригинального кропа
+                    orig_x = scaled_x / scale_factor
+                    orig_y = scaled_y / scale_factor
+                    orig_pts.append([orig_x, orig_y])
+                    
+                return np.array(orig_pts, dtype=np.float32)
+
         return None
+
 
     def align_image_by_qr(self, img_array: np.ndarray, align_to_points: List | None = None) -> np.ndarray:
         """Accepts an image as a numpy array and corrects its rotation using a QR code."""
@@ -125,15 +175,18 @@ class ImageAligner:
         edged = cv2.Canny(blurred, 50, 150)
         
         # 2. Ищем самый крупный контур (это сам ценник)
-        contours, _ = cv2.findContours(edged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        contoursResult = cv2.findContours(edged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        logger.info("contoursResult size %s, %s", len(contoursResult), cv2.contourArea(contoursResult[0][0]))
+        contours = contoursResult[0]
         if not contours:
             return img
             
         largest_contour = max(contours, key=cv2.contourArea)
         
-        # 3. Аппроксимируем контур до 4-х точек
-        peri = cv2.arcLength(largest_contour, True)
-        approx = cv2.approxPolyDP(largest_contour, 0.02 * peri, True)
+        # 3. Вписываем контур в повернутый прямоугольник (ГАРАНТИРУЕТ 4 точки)
+        rect_rot = cv2.minAreaRect(largest_contour)
+        box_pts = cv2.boxPoints(rect_rot)
+        approx = np.array(box_pts, dtype=np.float32).reshape(4, 1, 2)
         
         # Если нашли ровно 4 угла — делаем perspective warp
         if len(approx) == 4:
@@ -149,13 +202,8 @@ class ImageAligner:
             rect[3] = pts[np.argmax(diff)]
             
             # Целевые размеры (стандартные пропорции ценника Ленты, например 400x150)
-            dst_w, dst_h = 400, 150
+            dst_h, dst_w, _ = img.shape
             
-            # Проверяем ориентацию: если исходный кроп вертикальный (высота > ширина), 
-            # меняем местами целевую ширину и высоту
-            if h > w:
-                dst_w, dst_h = 150, 400
-                
             dst = np.array([
                 [0, 0],
                 [dst_w - 1, 0],
@@ -173,4 +221,5 @@ class ImageAligner:
                 
             return warped
             
+        logger.info("No contour found")
         return img

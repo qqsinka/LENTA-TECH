@@ -18,6 +18,8 @@ from src.pipeline import PriceTagPipeline
 
 logging.basicConfig(level=logging.INFO)
 
+logger = logging.getLogger(__name__)
+
 st.set_page_config(
     page_title="Lenta Price Tag Reader",
     page_icon="🏷️",
@@ -32,9 +34,10 @@ _MAX_FILE_SIZE_BYTES = _MAX_FILE_SIZE_MB * 1024 * 1024
 def get_pipeline():
     device = os.getenv("DEVICE", "cpu")
     model = os.getenv("YOLO_MODEL", "models/lenta_yolo.pt")
+    wechat_model_dir = os.getenv("WECHAT_MODEL_DIR", "models/WeChatQRCode/")
     stride = int(os.getenv("FRAME_STRIDE_MS", "100"))
     conf = float(os.getenv("DETECTOR_CONF", "0.35"))
-    return PriceTagPipeline(yolo_model=model, device=device, stride_ms=stride, detector_conf=conf)
+    return PriceTagPipeline(yolo_model=model, wechat_model_dir=wechat_model_dir, device=device, stride_ms=stride, detector_conf=conf)
 
 def main():
     st.title("🏷️ Lenta Price Tag Reader")

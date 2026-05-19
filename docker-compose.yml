@@ -16,4 +16,6 @@ services:
       # - DEVICE=cpu
       - MODELS_DIR=/app/models
       - TORCH_CPP_LOG_LEVEL=ERROR
+      - YOLO_MODEL=/app/models/lenta_yolo.pt
+      - WECHAT_MODEL_DIR=/app/models/WeChatQRCode/
     restart: unless-stopped
