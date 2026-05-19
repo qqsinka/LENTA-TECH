@@ -333,9 +333,10 @@ pytest tests/ -v --cov=src
 
 | Имя | Роль | Контакт |
 |-----|------|---------|
-| — | ML Engineer | — |
-| — | Backend / Pipeline | — |
-| — | Frontend / DevOps | — |
+| Корбашов Иван | Team Lead / Solution Architect | [@OrEsElLeat](https://t.me/OrEsElLeat) |
+| Абрамов Алексей | Lead Computer Vision | [@lo9lty](https://t.me/lo9lty) |
+| Сатонин Олег | Senior ML Engineer | [@Osato54](https://t.me/Osato54) |
+| Степанов Вадим | Fullstack Developer / UI | [@vavstep](https://t.me/vavstep) |
 
 ---
 
