@@ -10,3 +10,4 @@ reports
 ./*.pt
 *.csv
 **/__pycache__
+.env*

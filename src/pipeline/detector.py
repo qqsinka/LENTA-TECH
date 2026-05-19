@@ -75,8 +75,7 @@ class PriceTagDetector:
         self.tile_size = tile_size
         self.tile_overlap = tile_overlap
         self.min_area = min_area
-        if not os.path.exists(model_path): 
-            logger.info("No path found: {model_path}")
+            
         self._model = self._load_model(model_path, device)
 
         self._target_idx: Optional[int] = None
@@ -89,6 +88,11 @@ class PriceTagDetector:
 
     def _load_model(self, model_path: str, device: str):
         from ultralytics import YOLO
+        logger.info("trying to load YOLO model from %s", model_path)
+        if os.path.exists(model_path):
+            logger.info("YOLO model found")
+        else:
+            logger.info("YOLO model not found")
         return YOLO(model_path).to(device)
 
     def detect(self, image: np.ndarray) -> List[Detection]:

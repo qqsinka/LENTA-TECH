@@ -25,6 +25,7 @@ class TrackedTag:
     phash: Optional[str] = field(default=None, repr=False)
     hit_count: int = 0
     all_crops: List[Tuple[Frame, Detection]] = field(default_factory=list, repr=False)
+    processed_crops: List[Tuple[Frame, Detection]] = field(default_factory=list, repr=False)
 
 
 def _iou(a: Tuple, b: Tuple) -> float:
@@ -121,13 +122,13 @@ class TagTracker:
                 matched_track_ids.add(best_tid)
                 self._active_bboxes[best_tid] = det.bbox
                 self._lost_counter[best_tid] = 0
-                self._tracks[best_tid].hit_count += 1
-
-                # Выбор «лучшего» кадра: по комбинированному скору (площадь * conf),
-                # а не по голому confidence. Уверенная, но крошечная детекция
-                # даёт нечитаемый кроп, поэтому крупный кадр предпочтительнее.
-                det_score = _quality_score(det)
+                
                 track = self._tracks[best_tid]
+                track.hit_count += 1
+                track.all_crops.append((frame, det))  # ← ДОБАВЛЕНО: сохраняем историю кадров в трек
+
+                # Выбор «лучшего» кадра
+                det_score = _quality_score(det)
                 if det.confidence >= _MIN_CONF_FOR_BEST and det_score > track.best_score:
                     track.best_frame = frame
                     track.best_detection = det
@@ -139,7 +140,8 @@ class TagTracker:
                 tid = self._next_id
                 self._next_id += 1
                 phash = _compute_phash(det.crop) if self.use_phash else None
-                self._tracks[tid] = TrackedTag(
+                
+                new_track = TrackedTag(
                     track_id=tid,
                     best_frame=frame,
                     best_detection=det,
@@ -148,6 +150,9 @@ class TagTracker:
                     phash=phash,
                     hit_count=1,
                 )
+                new_track.all_crops.append((frame, det))  # ← ДОБАВЛЕНО: инициализируем список первым кадром
+                
+                self._tracks[tid] = new_track
                 self._active_bboxes[tid] = det.bbox
                 self._lost_counter[tid] = 0
                 matched_track_ids.add(tid)

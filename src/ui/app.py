@@ -31,11 +31,10 @@ _MAX_FILE_SIZE_BYTES = _MAX_FILE_SIZE_MB * 1024 * 1024
 @st.cache_resource(show_spinner="Загрузка моделей…")
 def get_pipeline():
     device = os.getenv("DEVICE", "cpu")
-    model = os.getenv("YOLO_MODEL", "yolo11n.pt")
+    model = os.getenv("YOLO_MODEL", "models/lenta_yolo.pt")
     stride = int(os.getenv("FRAME_STRIDE_MS", "100"))
     conf = float(os.getenv("DETECTOR_CONF", "0.35"))
     return PriceTagPipeline(yolo_model=model, device=device, stride_ms=stride, detector_conf=conf)
-
 
 def main():
     st.title("🏷️ Lenta Price Tag Reader")
@@ -75,9 +74,63 @@ def main():
     pipeline = get_pipeline()
     progress_bar = st.progress(0, text="Обработка видео…")
 
-    def on_progress(done: int, total: int) -> None:
+    # --- Инициализация контейнера и состояния для кропов ---
+    st.subheader("🔍 Кропы по трекам")
+    crops_area = st.empty()  # Статичное окно, содержимое которого мы будем перезаписывать
+
+    if "aligned_crops" not in st.session_state:
+        st.session_state.aligned_crops = {}
+
+    def render_crops():
+        """Функция принудительной отрисовки всех накопленных кропов с валидацией массивов."""
+        import cv2
+        import numpy as np
+        
+        with crops_area.container():
+            for track_id, crops in st.session_state.aligned_crops.items():
+                with st.expander(f"Трек {track_id} — {len(crops)} кадр(ов)", expanded=True):
+                    cols = st.columns(6)
+                    for i, (frm, det) in enumerate(crops):
+                        # Проверяем, что кроп существует и содержит пиксели
+                        if det.crop is not None and isinstance(det.crop, np.ndarray) and det.crop.size > 0:
+                            try:
+                                # 1. Защита от non-contiguous массивов после алайнера
+                                img_np = np.ascontiguousarray(det.crop)
+                                
+                                # 2. Принудительное приведение к стандартному типу uint8
+                                if img_np.dtype != np.uint8:
+                                    img_np = img_np.astype(np.uint8)
+                                
+                                # 3. Конвертация BGR -> RGB для корректного отображения цветов
+                                rgb = cv2.cvtColor(img_np, cv2.COLOR_BGR2RGB)
+                                
+                                # 4. Отрисовка в интерфейсе
+                                cols[i % 6].image(
+                                    rgb, 
+                                    caption=f"#{frm.index} {frm.timestamp_ms}ms", 
+                                    width="stretch"
+                                )
+                            except Exception as e:
+                                # Выводим ошибку вместо картинки, если упал cv2.cvtColor или рендеринг
+                                cols[i % 6].error(f"Ошибка: {e}")
+                        else:
+                            cols[i % 6].warning("Пустой кадр")
+
+
+    def on_progress(done: int, total: int, current_batch: dict | None = None) -> None:
+        # 1. Обновляем ползунок прогресса
         pct = min(done / total, 1.0)
         progress_bar.progress(pct, text=f"Обработка кадров: {int(pct * 100)}%")
+        
+        # 2. Если прилетел новый обработанный трек с выровненными кропами
+        if current_batch:
+            # Сохраняем данные в session_state, чтобы они не исчезали при обновлении UI
+            st.session_state.aligned_crops.update(current_batch)
+            # Перерисовываем интерфейс внутри st.empty()
+            render_crops()
+
+    # Очищаем старые кропы перед новым запуском
+    st.session_state.aligned_crops.clear()
 
     try:
         with st.spinner("Анализирую ценники…"):
@@ -120,21 +173,9 @@ def main():
         data=csv_bytes,
         file_name=out_name,
         mime="text/csv",
-        use_container_width=True,
+        width="stretch",
         type="primary",
     )
-
-    # --- Кропы по трекам ---
-    st.divider()
-    st.subheader("🔍 Кропы по трекам")
-    for track_id, crops in all_crops.items():
-        with st.expander(f"Трек {track_id} — {len(crops)} кадр(ов)"):
-            cols = st.columns(min(len(crops), 6))
-            for i, (frm, det) in enumerate(crops):
-                import cv2
-                rgb = cv2.cvtColor(det.crop, cv2.COLOR_BGR2RGB)
-                cols[i % 6].image(rgb, caption=f"#{frm.index} {frm.timestamp_ms}ms", use_container_width=True)
-
 
 if __name__ == "__main__":
     main()
