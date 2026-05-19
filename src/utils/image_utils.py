@@ -13,7 +13,6 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-logger.info("before create clahe")
 _CLAHE = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
 
 

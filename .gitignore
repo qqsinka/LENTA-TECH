@@ -11,3 +11,4 @@ reports
 *.csv
 **/__pycache__
 .env*
+./debug*

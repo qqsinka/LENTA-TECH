@@ -1,7 +1,4 @@
-FROM --platform=linux/amd64 python:3.11-slim
-# Above is the modification to make it run on Apple Silicon
-# FROM python:3.11-slim
-
+FROM python:3.11-slim
 
 WORKDIR /app
 

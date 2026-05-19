@@ -93,26 +93,26 @@ class PriceTagPipeline:
         # --- Фаза 2: OCR + QR + парсинг + ВЫРАВНИВАНИЕ КРОПОВ ---
         rows: List[dict] = []
         unique_tags = self.tracker.get_unique_tags(min_hits=1, min_conf=0.25)
-        processed_tags = []
+        # processed_tags = []
         
         for tag in unique_tags:
-            # 1. Выравниваем накопленные кропы трека после работы трекера
-            for frm, det in tag.all_crops:
-                aligned_pts = None
-                if det.crop is not None and det.crop.size > 0:
-                    try:
-                        new_crop = self.aligner.align_by_price_tag_contour(det.crop)
-                        # new_crop, new_pts = self.aligner.align_image_by_qr(det.crop)
-                        if new_crop is None:
-                            logger.info("Failed to align image, skipping")
-                            continue
-                        # if aligned_pts is None:
-                        #     aligned_pts = new_pts
-                        det.crop = new_crop
-                    except Exception as error:
-                        logger.error("Error when aligning crop: %s", error)
+            # # 1. Выравниваем накопленные кропы трека после работы трекера
+            # for frm, det in tag.all_crops:
+            #     aligned_pts = None
+            #     if det.crop is not None and det.crop.size > 0:
+            #         try:
+            #             new_crop = self.aligner.align_by_price_tag_contour(det.crop)
+            #             # new_crop, new_pts = self.aligner.align_image_by_qr(det.crop)
+            #             if new_crop is None:
+            #                 logger.info("Failed to align image, skipping")
+            #                 continue
+            #             # if aligned_pts is None:
+            #             #     aligned_pts = new_pts
+            #             det.crop = new_crop
+            #         except Exception as error:
+            #             logger.error("Error when aligning crop: %s", error)
 
-            processed_tags.append(tag)
+            # processed_tags.append(tag)
             
             # 2. Передаем порцию выровненных картинок текущего трека в callback
             if progress_cb:
@@ -129,21 +129,17 @@ class PriceTagPipeline:
 
         df = pd.DataFrame(rows, columns=_CSV_COLUMNS)
         processed_tags = {tag.track_id: tag.all_crops for tag in unique_tags}
-        logger.info("processed_tags = %s", processed_tags)
         return df, processed_tags
 
     def _process_tag(self, tag, filename: str, use_ocr: bool = True) -> dict:
         det = tag.best_detection
         x1, y1, x2, y2 = det.bbox
-
-        logger.info("track=%d crop_orig=%s bbox=%s", tag.track_id, det.crop.shape, det.bbox)
         
         crop_prepared = prepare_for_ocr(det.crop)
         if use_ocr:
             ocr_blocks = self.ocr.read(crop_prepared)
         else:
             ocr_blocks = []
-        logger.info("after ocr, ocr_blocks = %s", ocr_blocks)
 
         # Опциональный дамп кропов и OCR-блоков для error analysis.
         # Включается через переменную окружения DEBUG_CROPS=1.

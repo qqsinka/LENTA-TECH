@@ -100,7 +100,6 @@ class ImageAligner:
             (cv2.ROTATE_90_COUNTERCLOCKWISE, lambda x, y: (w_rot - 1 - y, x))
         ]
 
-        logger.info("gray.shape %s", gray.shape)
         for rot_code, counter_rotate_fn in rotations:
             img_to_check = cv2.rotate(gray, rot_code) if rot_code is not None else gray
 
@@ -140,7 +139,6 @@ class ImageAligner:
     def align_image_by_qr(self, img_array: np.ndarray, align_to_points: List | None = None) -> np.ndarray:
         """Accepts an image as a numpy array and corrects its rotation using a QR code."""
         pts = self.get_qr_points(img_array)
-        logger.info("aligning image with size %s", img_array.shape)
 
         if pts is not None:
             # 3. Calculate angle from top-left (pts[0]) to top-right (pts[1])
@@ -155,10 +153,9 @@ class ImageAligner:
                 new_pts = self.get_qr_points(aligned)
             else:
                 new_pts = align_to_points
-            logger.info("Aligned image size: %s", aligned.size)
             return aligned, new_pts
 
-        logger.warning("No QR code detected. Returning None.")
+        logger.warning("No QR code detected. Cannot align crops from different frames.")
         return None, None
     
 
@@ -176,7 +173,6 @@ class ImageAligner:
         
         # 2. Ищем самый крупный контур (это сам ценник)
         contoursResult = cv2.findContours(edged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        logger.info("contoursResult size %s, %s", len(contoursResult), cv2.contourArea(contoursResult[0][0]))
         contours = contoursResult[0]
         if not contours:
             return img
@@ -221,5 +217,4 @@ class ImageAligner:
                 
             return warped
             
-        logger.info("No contour found")
         return img
